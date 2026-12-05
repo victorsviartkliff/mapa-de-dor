@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapa de dor</title>
+<style>
+:root{--bg:#faf8f5;--card:#fff;--tx:#2a2622;--mut:#7a726a;--bd:#e3ddd5;--ac:#c2410c;--acbg:#fff1e8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1917;--card:#292524;--tx:#f5f0ea;--mut:#a8a29e;--bd:#44403c;--ac:#fb923c;--acbg:#3a2a20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1917;--card:#292524;--tx:#f5f0ea;--mut:#a8a29e;--bd:#44403c;--ac:#fb923c;--acbg:#3a2a20;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.4}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0 0 4px}
+p.sub{margin:0 0 14px;color:var(--mut);font-size:.9rem}
+.panel{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lbl{font-size:.75rem;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.on{background:var(--acbg);border-color:var(--ac);color:var(--ac);font-weight:600}
+button.primary{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:600}
+.g{display:inline-block;width:1.2em;text-align:center;margin-right:4px}
+input[type=range]{width:100%;max-width:420px;display:block}
+.bar{height:10px;border-radius:5px;max-width:420px;margin-top:6px}
+.scale{display:flex;justify-content:space-between;max-width:420px;font-size:.7rem;color:var(--mut)}
+input[type=text]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;min-width:200px}
+.chip{display:inline-flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:var(--card)}
+.chip button{border:0;border-radius:0;padding:8px 10px;background:transparent}
+.chip button:last-child{color:var(--mut);padding:8px 9px;border-left:1px solid var(--bd)}
+.chip.on{border-color:var(--ac);background:var(--acbg)}
+.chip.on button:first-child{color:var(--ac);font-weight:600}
+.bodies{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bodies div{text-align:center;font-size:.8rem;color:var(--mut)}
+canvas{width:100%;height:auto;touch-action:none;background:var(--card);border:1px solid var(--bd);border-radius:14px;cursor:crosshair}
+@media(max-width:560px){main{padding:10px}.bodies{gap:6px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Meu mapa de dor</h1>
+<p class="sub">A cor mostra a intensidade (escala de 0 a 10) e a forma mostra o tipo de sensação.</p>
+
+<div class="panel">
+  <div class="lbl">Ferramenta</div>
+  <div class="row" id="tools">
+    <button data-t="dot" class="on">● Ponto</button>
+    <button data-t="brush">✎ Pincel</button>
+    <button data-t="erase">⌫ Borracha</button>
+    <button id="undo">↶ Desfazer</button>
+    <button id="clear">Limpar tudo</button>
+  </div>
+  <div class="lbl" style="margin-top:12px">Tipo de sensação</div>
+  <div class="row" id="kinds"></div>
+  <div class="lbl" style="margin-top:12px">Intensidade: <b id="iv"></b></div>
+  <input type="range" id="int" min="1" max="10" value="6">
+  <div class="bar" id="bar"></div>
+  <div class="scale"><span>1 leve</span><span>4–6 moderada</span><span>10 pior dor possível</span></div>
+</div>
+
+<div class="bodies">
+  <div><canvas id="c0" width="480" height="880"></canvas>Frente</div>
+  <div><canvas id="c1" width="480" height="880"></canvas>Costas</div>
+</div>
+
+<div class="panel" style="margin-top:12px">
+  <div class="lbl">Medicamentos — toque para marcar o que tomou hoje</div>
+  <div class="row" id="meds"></div>
+  <div class="row" style="margin-top:10px"><input type="text" id="medIn" placeholder="Adicionar medicamento"><button id="addMed">+ Adicionar</button></div>
+</div>
+
+<div class="panel">
+  <div class="lbl">Exportar imagem</div>
+  <div class="row">
+    <input type="text" id="title" placeholder="Título (opcional): ex. Crise de dezembro">
+    <button class="primary" id="export">⬇ Baixar PNG</button>
+  </div>
+  <p class="sub" id="msg" style="margin:8px 0 0"></p>
+  <div id="hist" class="sub" style="margin:8px 0 0"></div>
+</div>
+</main>
+
+<script>
+const BODY={"f":[[51.8,41.6,51.0,55.1,58.0,58.0,67.8,55.5,70.6,47.3,62.0,41.6],[29.8,46.5,31.4,55.5,40.8,58.0,48.2,55.1,47.8,42.0,37.6,42.0],[68.6,63.3,67.3,57.1,58.8,59.6,60.0,64.1,60.4,83.3,65.7,78.8,66.5,69.8],[33.9,78.4,33.1,71.8,31.0,63.3,32.2,57.1,40.8,59.2,39.2,63.3,39.2,83.7],[56.3,59.2,58.0,64.1,58.4,78.0,58.4,92.7,56.3,98.4,55.1,104.1,51.4,107.8,51.0,84.5,50.6,67.3,51.0,57.1],[43.7,58.8,48.6,57.1,49.0,67.3,48.6,84.5,48.2,107.3,44.5,103.7,40.8,91.4,40.8,78.4,41.2,64.5],[16.7,68.2,18.0,71.4,22.9,66.1,29.0,53.9,27.8,49.4,20.4,55.9],[71.4,49.4,70.2,54.7,76.3,66.1,81.6,71.8,82.9,69.0,78.8,55.5],[69.4,55.5,69.4,61.6,75.9,72.7,77.6,70.2,75.5,67.3],[22.4,69.4,29.8,55.5,29.8,60.8,22.9,73.1],[55.5,23.7,50.6,33.5,50.6,39.2,61.6,40.0,70.6,44.9,69.4,36.7,63.3,35.1,58.4,30.6],[29.0,44.9,30.2,37.1,36.3,35.1,41.2,30.2,44.5,24.5,49.0,33.9,48.6,39.2,38.0,39.6],[78.4,53.1,79.6,47.8,79.2,41.2,75.9,38.0,71.0,36.3,72.2,42.9,71.4,47.3],[28.2,47.3,21.2,53.1,20.0,47.8,20.4,40.8,24.5,37.1,28.6,37.1,26.9,43.3],[42.4,2.9,40.0,11.8,42.0,19.6,46.1,23.3,49.8,25.3,54.7,22.4,57.6,19.2,59.2,10.2,57.1,2.4,49.8,0.0],[52.7,110.2,54.3,124.9,60.0,110.2,62.0,100.0,64.9,94.3,60.0,92.7,56.7,104.5],[47.8,110.6,44.9,125.3,42.0,115.9,40.4,113.1,39.6,107.3,38.0,102.4,34.7,93.9,39.6,92.2,41.6,99.2,43.7,105.3],[34.7,98.8,37.1,108.2,37.1,127.8,34.3,137.1,31.0,132.7,29.4,120.0,28.2,111.4,29.4,100.8,32.2,94.7],[63.3,105.7,64.5,100.0,66.9,94.7,70.2,101.2,71.0,111.8,68.2,133.1,65.3,137.6,62.4,128.6,62.0,111.4],[38.8,129.4,38.4,112.2,41.2,118.4,44.5,129.4,42.9,135.1,40.0,146.1,36.3,146.5,35.5,140.0],[59.6,145.7,55.5,129.0,60.8,113.9,61.2,130.2,64.1,139.6,62.9,146.5],[32.7,138.4,26.5,145.7,25.7,136.7,25.7,127.3,26.9,114.3,29.4,133.5],[71.8,113.1,73.9,124.1,73.9,140.4,72.7,145.7,66.5,138.4,70.2,133.5],[33.9,140.0,34.7,143.3,35.5,147.3,36.3,151.0,35.1,156.7,29.8,156.7,27.3,152.7,27.3,147.3,30.2,144.1],[65.7,140.0,72.2,147.8,72.2,152.2,69.8,157.1,64.9,156.7,62.9,151.0],[71.4,160.4,73.5,153.5,76.7,161.2,79.6,167.8,78.4,187.8,79.6,195.5,74.7,195.5],[24.9,194.7,27.8,164.9,28.2,160.4,26.1,154.3,24.9,157.6,22.4,161.6,20.8,167.8,22.0,188.2,20.8,195.5],[72.7,195.1,69.8,159.2,65.3,158.4,64.1,162.4,64.1,165.3,65.7,177.1],[35.5,158.4,35.9,162.4,35.9,166.9,35.1,172.2,35.1,176.7,32.2,182.0,30.6,187.3,26.9,194.7,27.3,187.8,28.2,180.4,28.6,175.5,29.0,169.8,29.8,164.1,30.2,158.8],[6.1,88.6,10.2,75.1,14.7,70.2,16.3,74.3,19.2,73.5,4.5,97.6,0.0,100.0],[84.5,69.8,83.3,73.5,80.0,73.1,95.1,98.4,100.0,100.4,93.5,89.4,89.8,76.3],[77.6,72.2,77.6,77.6,80.4,84.1,85.3,89.8,92.2,101.2,94.7,99.6],[6.9,101.2,13.5,90.6,18.8,84.1,21.6,77.1,21.2,71.8,4.9,98.8]],"b":[[50.6,0.0,46.0,0.9,40.9,5.5,40.4,12.8,45.1,20.0,55.7,20.0,59.1,13.6,59.6,4.7,55.7,1.3],[44.7,21.7,47.7,21.7,47.2,38.3,47.7,64.7,38.3,53.2,35.3,40.9,31.1,36.6,39.1,33.2,43.8,27.2],[52.3,21.7,55.7,21.7,56.6,27.2,60.9,32.8,68.9,36.6,64.7,40.4,61.7,53.2,52.3,64.7,53.2,38.3],[29.4,37.0,23.0,39.1,17.4,44.3,18.3,53.6,24.3,49.4,27.2,46.4],[71.1,37.0,78.3,39.6,82.6,44.7,81.7,53.6,74.9,48.9,72.3,45.1],[31.1,38.7,28.1,48.9,28.5,55.3,34.0,75.3,47.2,71.1,47.2,66.4,36.6,54.0,33.6,41.3],[68.9,38.7,71.9,49.4,71.5,56.2,66.0,75.3,52.8,71.1,52.8,66.4,63.4,54.5,66.4,41.7],[26.8,49.8,17.9,55.7,14.5,72.3,16.6,81.7,21.7,63.8,26.8,55.7],[73.6,50.2,82.1,55.7,86.0,73.2,83.4,82.1,77.9,63.0,73.2,55.7],[26.8,58.3,26.8,68.5,23.0,75.3,19.1,77.4,22.6,65.5],[72.8,58.3,77.0,64.7,80.4,77.4,76.6,75.3,72.8,68.9],[47.7,72.8,34.5,77.0,35.3,83.4,49.4,102.1,46.8,83.0],[52.3,72.8,65.5,77.0,64.7,83.4,50.6,102.1,53.2,83.8],[86.4,75.7,91.1,83.4,93.2,94.0,100.0,106.4,96.2,104.3,88.1,89.4,84.3,83.8],[13.6,75.7,8.9,83.8,6.8,93.6,0.0,106.4,3.8,104.3,12.3,88.5,15.7,83.0],[81.3,79.6,77.4,77.9,79.1,84.7,91.1,103.8,93.2,108.9,94.5,104.7],[18.7,79.6,22.1,77.9,20.9,84.3,9.4,103.0,6.8,108.5,5.1,104.7],[44.7,99.6,30.2,108.5,29.8,118.7,31.5,126.0,47.2,121.3,49.4,114.9],[55.3,99.1,51.1,114.5,52.3,120.9,68.1,126.0,69.8,119.1,69.4,108.5],[48.1,123.0,44.7,123.0,41.3,125.5,45.1,144.3,48.5,135.7,48.9,129.4],[51.9,122.6,55.7,123.4,59.1,126.0,54.9,144.3,51.9,136.2,51.1,129.4],[28.9,122.1,31.1,129.4,36.6,126.0,35.3,135.3,34.5,150.2,29.4,158.3,28.9,146.8,27.7,141.3,27.2,131.5],[71.5,121.7,69.4,128.9,63.8,126.0,65.5,136.6,66.4,150.2,71.1,158.3,71.5,147.7,72.8,142.1,73.6,131.9],[38.7,125.5,44.3,146.0,40.4,166.8,36.2,152.8,37.0,135.3],[61.7,125.5,63.4,136.2,64.3,153.2,60.0,166.8,56.2,146.4],[34.5,153.2,31.1,159.1,33.6,166.4,37.4,162.6],[66.4,153.6,63.0,163.0,66.8,166.4,69.4,159.1],[29.4,160.4,28.5,167.2,24.7,179.6,23.8,192.8,25.5,197.0,28.5,193.2,29.8,180.0,31.9,171.1,31.9,166.8],[37.4,165.1,35.3,167.7,33.2,171.9,31.1,180.4,30.2,191.9,34.0,200.0,38.7,190.6,39.1,168.9],[63.0,165.1,61.3,168.5,61.7,190.6,66.4,199.6,70.6,191.9,68.9,179.6,66.8,170.2],[70.6,160.4,72.3,168.5,75.7,179.1,76.6,192.8,74.5,196.6,72.3,193.6,70.6,179.6,68.1,168.1],[28.5,195.7,30.2,195.7,33.6,201.7,30.6,220.0,28.5,213.6,26.8,198.3],[69.8,195.7,71.9,195.7,73.6,198.3,71.9,213.2,70.2,219.6,67.2,202.1]]};
+const SY=[1,195.5/220];
+const POLYS=[BODY.f,BODY.b].map((list,v)=>list.map(n=>{const p=new Path2D();for(let i=0;i<n.length;i+=2){const x=n[i],y=n[i+1]*SY[v];i?p.lineTo(x,y):p.moveTo(x,y)}p.closePath();return p}));
+const mir=(v,pts)=>{const p=new Path2D();pts.forEach((q,i)=>i?p.lineTo(q[0],q[1]):p.moveTo(q[0],q[1]));p.closePath();POLYS[v].push(p)};
+const toe=(a,b,yt)=>[[a,207.6],[b,207.6],[b-.1,yt-.9],[(a+b)/2,yt],[a+.1,yt-.9]];
+const FEET=[
+ [[[20.8,196.8],[27.3,196.8],[28.3,200.5],[29.2,204],[29.2,207],[18.8,207],[18.8,204],[19.8,200.5]],toe(26.2,29.2,215.6),toe(24.05,26.05,214.8),toe(22.15,23.9,213.6),toe(20.6,22,212.5),toe(19,20.45,211.2)],
+ [[[26.6,195.9],[32.6,195.9],[33.3,200.5],[33.4,203],[25.9,203],[26,200.5]],[[25.9,203.7],[33.4,203.7],[33.2,206.5],[31.8,208.4],[27.5,208.4],[26.1,206.5]]]
+];
+FEET.forEach((fs,v)=>fs.forEach(f=>{mir(v,f);mir(v,f.map(q=>[100-q[0],q[1]]))}));
+const fing=(c,L)=>[[c-.9,11],[c+.9,11],[c+.8,11+L-.9],[c+.35,11+L],[c-.35,11+L],[c-.8,11+L-.9]];
+const HAND=[[[-3.6,.8],[3.6,.8],[4.2,6],[4.2,10.5],[-4.2,10.5],[-4.4,6]],[[-4.6,2.5],[-6.2,4.5],[-7.4,8.3],[-7,10.8],[-5.6,10.6],[-4.7,7.5]],fing(-3,8),fing(-1,9),fing(1,8.3),fing(3,6.4)];
+[[3.5,100.5],[3.4,95.6]].forEach((o,v)=>HAND.forEach(h=>{
+  const w=h.map(q=>[o[0]+1.2*(-.25*q[1]+.968*q[0]),o[1]+1.2*(.968*q[1]+.25*q[0])]);
+  mir(v,w);mir(v,w.map(q=>[100-q[0],q[1]]));
+}));
+const KINDS=[["Dor aguda","●"],["Dor latejante","◆"],["Queimação","▲"],["Pontada / choque","★"],["Formigamento","▼"],["Dormência","◌"],["Rigidez","■"],["Fadiga / peso","⬢"],["Inchaço","✚"],["Sensível ao toque","✕"]];
+const NC=["","#3fae49","#7ac143","#b5cf3a","#f2d633","#f9b233","#f58a2e","#ee5d2b","#e0302c","#b81d2b","#7f1228"];
+const cat=i=>i<=3?"Leve":i<=6?"Moderada":"Intensa";
+let tool="dot",kind=0,marks=[],cur=null,drawing=false;
+try{marks=JSON.parse(localStorage.getItem("mapaDor2")||"[]")}catch(e){marks=[]}
+const cv=[document.getElementById("c0"),document.getElementById("c1")];
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem("mapaDor2",JSON.stringify(marks))}catch(e){}}
+
+function shape(c,k,x,y,r){
+  c.beginPath();
+  const poly=(n,rot,rr)=>{for(let j=0;j<n;j++){const a=rot+j*2*Math.PI/n,px=x+rr*Math.cos(a),py=y+rr*Math.sin(a);j?c.lineTo(px,py):c.moveTo(px,py)}c.closePath()};
+  if(k==1)poly(4,-Math.PI/2,r*1.25);
+  else if(k==2)poly(3,-Math.PI/2,r*1.3);
+  else if(k==4)poly(3,Math.PI/2,r*1.3);
+  else if(k==7)poly(6,0,r*1.1);
+  else if(k==6)c.rect(x-r*.9,y-r*.9,r*1.8,r*1.8);
+  else if(k==3){for(let j=0;j<10;j++){const a=-Math.PI/2+j*Math.PI/5,rr=j%2?r*.6:r*1.35,px=x+rr*Math.cos(a),py=y+rr*Math.sin(a);j?c.lineTo(px,py):c.moveTo(px,py)}c.closePath()}
+  else if(k==8||k==9){const t=r*.5,L=r*1.3,ra=k==9?Math.PI/4:0,P=[[-t,-L],[t,-L],[t,-t],[L,-t],[L,t],[t,t],[t,L],[-t,L],[-t,t],[-L,t],[-L,-t],[-t,-t]];
+    P.forEach((q,j)=>{const px=x+q[0]*Math.cos(ra)-q[1]*Math.sin(ra),py=y+q[0]*Math.sin(ra)+q[1]*Math.cos(ra);j?c.lineTo(px,py):c.moveTo(px,py)});c.closePath()}
+  else c.arc(x,y,r,0,7);
+}
+function paint(c,m){
+  const col=NC[m.i];
+  if(m.t==="dot"){
+    const r=3+m.i*.55;
+    c.globalAlpha=.22;c.fillStyle=col;c.beginPath();c.arc(m.x,m.y,r*1.7,0,7);c.fill();
+    c.globalAlpha=.93;c.fillStyle=col;shape(c,m.k,m.x,m.y,r);c.fill();
+    c.globalAlpha=1;c.strokeStyle="#fff";c.lineWidth=.6;c.stroke();
+    if(m.k==5){c.setLineDash([1,1]);c.beginPath();c.arc(m.x,m.y,r*.6,0,7);c.stroke();c.setLineDash([])}
+    c.font="bold "+Math.max(3.2,r*.95)+"px system-ui";c.textAlign="center";c.textBaseline="middle";
+    c.lineWidth=.8;c.strokeStyle="rgba(0,0,0,.5)";c.strokeText(m.i,m.x,m.y+.2);c.fillStyle="#fff";c.fillText(m.i,m.x,m.y+.2);
+  }else{
+    c.globalAlpha=.55;c.strokeStyle=col;c.lineCap="round";c.lineJoin="round";c.lineWidth=2.5+m.i*.55;
+    c.beginPath();m.p.forEach((q,j)=>j?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));
+    if(m.p.length===1)c.lineTo(m.p[0][0]+.1,m.p[0][1]);c.stroke();
+    const q=m.p[m.p.length>>1];c.globalAlpha=1;c.fillStyle=col;shape(c,m.k,q[0],q[1],3);c.fill();c.strokeStyle="#fff";c.lineWidth=.5;c.stroke();
+  }
+}
+function drawBody(c,v,dark){
+  c.fillStyle=dark?"#3a3531":"#efe8df";c.strokeStyle=dark?"#78716c":"#b3a99d";c.lineWidth=.35;
+  POLYS[v].forEach(p=>{c.fill(p);c.stroke(p)});
+  marks.forEach(m=>{if(m.v===v)paint(c,m)});
+}
+function render(){
+  const dark=matchMedia("(prefers-color-scheme: dark)").matches;
+  cv.forEach((e,v)=>{const c=e.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,e.width,e.height);c.setTransform(4,0,0,4,40,0);drawBody(c,v,dark)});
+}
+function pos(e,c){const r=c.getBoundingClientRect();return[(e.clientX-r.left)/r.width*120-10,(e.clientY-r.top)/r.height*220]}
+function erase(v,x,y){
+  marks=marks.filter(m=>{if(m.v!==v)return true;
+    if(m.t==="dot")return Math.hypot(m.x-x,m.y-y)>5+3+m.i*.55;
+    return !m.p.some(q=>Math.hypot(q[0]-x,q[1]-y)<5)});
+}
+cv.forEach((c,v)=>{
+  c.addEventListener("pointerdown",e=>{
+    e.preventDefault();c.setPointerCapture(e.pointerId);
+    const [x,y]=pos(e,c),i=+$("int").value;drawing=true;
+    if(tool==="dot"){marks.push({v,t:"dot",x,y,i,k:kind});drawing=false;save()}
+    else if(tool==="brush"){cur={v,t:"stroke",p:[[x,y]],i,k:kind};marks.push(cur)}
+    else erase(v,x,y);
+    render();
+  });
+  c.addEventListener("pointermove",e=>{
+    if(!drawing)return;e.preventDefault();const [x,y]=pos(e,c);
+    if(tool==="brush"&&cur)cur.p.push([x,y]);else if(tool==="erase")erase(v,x,y);
+    render();
+  });
+  const end=()=>{if(drawing){drawing=false;cur=null;save()}};
+  c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
+});
+
+document.querySelectorAll("#tools [data-t]").forEach(b=>b.onclick=()=>{
+  tool=b.dataset.t;document.querySelectorAll("#tools [data-t]").forEach(x=>x.classList.toggle("on",x===b))});
+KINDS.forEach((k,i)=>{const b=document.createElement("button");b.innerHTML='<span class="g">'+k[1]+'</span>'+k[0];
+  if(!i)b.classList.add("on");b.onclick=()=>{kind=i;[...$("kinds").children].forEach(x=>x.classList.toggle("on",x===b))};$("kinds").appendChild(b)});
+$("bar").style.background="linear-gradient(90deg,"+NC.slice(1).join(",")+")";
+function upd(){const v=+$("int").value;$("iv").textContent=v+" — "+cat(v);$("iv").style.color=NC[v];$("int").style.accentColor=NC[v]}
+$("int").oninput=upd;upd();
+$("undo").onclick=()=>{marks.pop();save();render()};
+let armed=false;
+$("clear").onclick=()=>{
+  if(!armed){armed=true;$("clear").textContent="Confirmar limpar?";setTimeout(()=>{armed=false;$("clear").textContent="Limpar tudo"},3000);return}
+  marks=[];armed=false;$("clear").textContent="Limpar tudo";save();render();
+};
+
+const DEF=[];
+const today=new Date().toLocaleDateString("sv");
+let meds={list:DEF.slice(),taken:[],d:today};
+try{const s=JSON.parse(localStorage.getItem("mapaDorMeds")||"null");if(s&&Array.isArray(s.list)){meds=s;if(meds.d!==today){meds.taken=[];meds.d=today}}}catch(e){}
+function saveMeds(){try{localStorage.setItem("mapaDorMeds",JSON.stringify(meds))}catch(e){}}
+function renderMeds(){
+  const box=$("meds");box.innerHTML="";
+  meds.list.forEach(n=>{
+    const on=meds.taken.includes(n),w=document.createElement("span");w.className="chip"+(on?" on":"");
+    const b=document.createElement("button");b.textContent=(on?"✔ ":"")+n;
+    b.onclick=()=>{meds.taken=on?meds.taken.filter(t=>t!==n):[...meds.taken,n];saveMeds();renderMeds()};
+    const x=document.createElement("button");x.textContent="×";x.title="Remover";x.setAttribute("aria-label","Remover "+n);
+    x.onclick=()=>{meds.list=meds.list.filter(t=>t!==n);meds.taken=meds.taken.filter(t=>t!==n);saveMeds();renderMeds()};
+    w.append(b,x);box.appendChild(w);
+  });
+}
+$("addMed").onclick=()=>{const v=$("medIn").value.trim();if(v&&!meds.list.includes(v)){meds.list.push(v);saveMeds();renderMeds()}$("medIn").value=""};
+renderMeds();
+
+let hist=[];try{hist=JSON.parse(localStorage.getItem("mapaDorHist")||"[]")}catch(e){}
+const fmt=d=>new Date(d).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+const esc=s=>s.replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+function renderHist(){$("hist").innerHTML=hist.length?"<b>Últimas exportações:</b> "+hist.map(h=>fmt(h.d)+(h.t?" ("+esc(h.t)+")":"")).join(" · "):""}
+function logExp(d){hist.unshift({d:d.getTime(),t:$("title").value.trim()});hist=hist.slice(0,10);try{localStorage.setItem("mapaDorHist",JSON.stringify(hist))}catch(e){}renderHist()}
+renderHist();
+$("export").onclick=()=>{
+  const W=1280,mc=document.createElement("canvas").getContext("2d");mc.font="17px system-ui";
+  let mx=50,my=0;const mp=meds.list.map(n=>{const lab=(meds.taken.includes(n)?"✔ ":"○ ")+n,w=mc.measureText(lab).width+34;if(mx+w>W-50){mx=50;my++}const p=[lab,mx,my];mx+=w;return p});
+  const rows=mp.length?my+1:0,yF=rows?1522+(rows-1)*32+56:1484,H=yF+36;
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);
+  x.fillStyle="#2a2622";x.textAlign="left";x.textBaseline="alphabetic";
+  x.font="bold 34px system-ui";x.fillText($("title").value.trim()||"Meu mapa de dor",50,64);
+  x.font="20px system-ui";x.fillStyle="#7a726a";x.fillText("Exportado em "+new Date().toLocaleString("pt-BR",{dateStyle:"long",timeStyle:"short"}),50,100);
+  [0,1].forEach(v=>{
+    x.save();x.translate(50+v*600+48,130);x.scale(4.8,4.8);drawBody(x,v,false);x.restore();
+    x.fillStyle="#7a726a";x.font="bold 20px system-ui";x.textAlign="center";x.fillText(v?"COSTAS":"FRENTE",50+v*600+288,1218);
+  });
+  x.textAlign="left";x.fillStyle="#2a2622";x.font="bold 18px system-ui";x.fillText("Intensidade (escala numérica 1–10)",50,1262);
+  for(let j=1;j<=10;j++){x.fillStyle=NC[j];x.fillRect(50+(j-1)*60,1274,58,32);x.fillStyle="#fff";x.font="bold 18px system-ui";x.textAlign="center";x.fillText(j,50+(j-1)*60+29,1297)}
+  x.fillStyle="#7a726a";x.font="15px system-ui";x.fillText("Leve",50+90,1328);x.fillText("Moderada",50+270,1328);x.fillText("Intensa",50+480,1328);
+  x.textAlign="left";x.fillStyle="#2a2622";x.font="bold 18px system-ui";x.fillText("Tipo de sensação (forma)",50,1368);
+  KINDS.forEach((k,i)=>{const cx=50+(i%5)*205,cy=1402+Math.floor(i/5)*38;x.fillStyle="#555";shape(x,i,cx+10,cy-6,8);x.fill();
+    x.fillStyle="#2a2622";x.font="17px system-ui";x.fillText(k[0],cx+28,cy)});
+  if(rows){x.fillStyle="#2a2622";x.font="bold 18px system-ui";x.fillText("Medicamentos (✔ = tomei hoje)",50,1488);x.font="17px system-ui";mp.forEach(p=>x.fillText(p[0],p[1],1522+p[2]*32))}
+  x.fillStyle="#7a726a";x.font="15px system-ui";x.fillText("Cor e número no ponto = intensidade. O pincel marca áreas maiores.",50,yF);
+  c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);const d=new Date(),z=n=>String(n).padStart(2,"0");a.download="mapa-de-dor-"+d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+"_"+z(d.getHours())+"h"+z(d.getMinutes())+".png";logExp(d);document.body.appendChild(a);a.click();a.remove();
+    $("msg").textContent="Imagem gerada. Se o download não iniciar, abra a página numa aba própria do navegador."},"image/png");
+};
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
+render();
+</script>
+</body>
+</html>
