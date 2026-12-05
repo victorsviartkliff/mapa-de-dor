@@ -23,7 +23,7 @@ button.primary{background:var(--ac);color:#fff;border-color:var(--ac);font-weigh
 input[type=range]{width:100%;max-width:420px;display:block}
 .bar{height:10px;border-radius:5px;max-width:420px;margin-top:6px}
 .scale{display:flex;justify-content:space-between;max-width:420px;font-size:.7rem;color:var(--mut)}
-input[type=text]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;min-width:200px}
+input[type=text],textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;min-width:200px}
 .chip{display:inline-flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:var(--card)}
 .chip button{border:0;border-radius:0;padding:8px 10px;background:transparent}
 .chip button:last-child{color:var(--mut);padding:8px 9px;border-left:1px solid var(--bd)}
@@ -70,6 +70,7 @@ canvas{width:100%;height:auto;touch-action:none;background:var(--card);border:1p
 
 <div class="panel">
   <div class="lbl">Exportar imagem</div>
+  <textarea id="notes" rows="3" style="width:100%;margin-bottom:10px;resize:vertical" placeholder="Observações (opcional): ex. dormi mal, dia de chuva, estresse..."></textarea>
   <div class="row">
     <input type="text" id="title" placeholder="Título (opcional): ex. Crise de dezembro">
     <button class="primary" id="export">⬇ Baixar PNG</button>
@@ -201,16 +202,17 @@ function renderMeds(){
 $("addMed").onclick=()=>{const v=$("medIn").value.trim();if(v&&!meds.list.includes(v)){meds.list.push(v);saveMeds();renderMeds()}$("medIn").value=""};
 renderMeds();
 
+function wrapT(c,s,w){const out=[];s.split("\n").forEach(par=>{let l="";par.split(/\s+/).forEach(wd=>{const t=l?l+" "+wd:wd;if(c.measureText(t).width>w&&l){out.push(l);l=wd}else l=t});out.push(l)});return s?out:[]}
 let hist=[];try{hist=JSON.parse(localStorage.getItem("mapaDorHist")||"[]")}catch(e){}
 const fmt=d=>new Date(d).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
 const esc=s=>s.replace(/[<>&]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
-function renderHist(){$("hist").innerHTML=hist.length?"<b>Últimas exportações:</b> "+hist.map(h=>fmt(h.d)+(h.t?" ("+esc(h.t)+")":"")).join(" · "):""}
-function logExp(d){hist.unshift({d:d.getTime(),t:$("title").value.trim()});hist=hist.slice(0,10);try{localStorage.setItem("mapaDorHist",JSON.stringify(hist))}catch(e){}renderHist()}
+function renderHist(){$("hist").innerHTML=hist.length?"<b>Últimas exportações:</b> "+hist.map(h=>fmt(h.d)+(h.t?" ("+esc(h.t)+")":"")+(h.n?" — "+esc(h.n.length>50?h.n.slice(0,50)+"…":h.n):"")).join(" · "):""}
+function logExp(d){hist.unshift({d:d.getTime(),t:$("title").value.trim(),n:$("notes").value.trim()});hist=hist.slice(0,10);try{localStorage.setItem("mapaDorHist",JSON.stringify(hist))}catch(e){}renderHist()}
 renderHist();
 $("export").onclick=()=>{
   const W=1280,mc=document.createElement("canvas").getContext("2d");mc.font="17px system-ui";
   let mx=50,my=0;const mp=meds.list.map(n=>{const lab=(meds.taken.includes(n)?"✔ ":"○ ")+n,w=mc.measureText(lab).width+34;if(mx+w>W-50){mx=50;my++}const p=[lab,mx,my];mx+=w;return p});
-  const rows=mp.length?my+1:0,yF=rows?1522+(rows-1)*32+56:1484,H=yF+36;
+  const rows=mp.length?my+1:0,yE=rows?1522+(rows-1)*32+36:1450,nl=wrapT(mc,$("notes").value.trim(),W-100),yF=nl.length?yE+54+(nl.length-1)*28+50:(rows?yE+20:yE+34),H=yF+36;
   const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
   x.fillStyle="#fff";x.fillRect(0,0,W,H);
   x.fillStyle="#2a2622";x.textAlign="left";x.textBaseline="alphabetic";
@@ -227,6 +229,7 @@ $("export").onclick=()=>{
   KINDS.forEach((k,i)=>{const cx=50+(i%5)*205,cy=1402+Math.floor(i/5)*38;x.fillStyle="#555";shape(x,i,cx+10,cy-6,8);x.fill();
     x.fillStyle="#2a2622";x.font="17px system-ui";x.fillText(k[0],cx+28,cy)});
   if(rows){x.fillStyle="#2a2622";x.font="bold 18px system-ui";x.fillText("Medicamentos (✔ = tomei hoje)",50,1488);x.font="17px system-ui";mp.forEach(p=>x.fillText(p[0],p[1],1522+p[2]*32))}
+  if(nl.length){x.fillStyle="#2a2622";x.font="bold 18px system-ui";x.fillText("Observações",50,yE+24);x.font="17px system-ui";nl.forEach((l,i)=>x.fillText(l,50,yE+54+i*28))}
   x.fillStyle="#7a726a";x.font="15px system-ui";x.fillText("Cor e número no ponto = intensidade. O pincel marca áreas maiores.",50,yF);
   c.toBlob(b=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);const d=new Date(),z=n=>String(n).padStart(2,"0");a.download="mapa-de-dor-"+d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+"_"+z(d.getHours())+"h"+z(d.getMinutes())+".png";logExp(d);document.body.appendChild(a);a.click();a.remove();
     $("msg").textContent="Imagem gerada. Se o download não iniciar, abra a página numa aba própria do navegador."},"image/png");
